@@ -1,0 +1,50 @@
+{
+  "presets": [
+    {
+      "id": "r2",
+      "name": "Cloudflare R2",
+      "icon": "cloud",
+      "defaults": {"region": "auto"},
+      "placeholders": {"endpoint": "https://<account-id>.r2.cloudflarestorage.com", "bucket": "my-bucket"},
+      "hints": [
+        "Create an R2 API token with Object Read access (R2 → Manage API tokens).",
+        "R2 has no egress fees, so frequent backups cost nothing extra in bandwidth."
+      ]
+    },
+    {
+      "id": "sevalla",
+      "name": "Sevalla",
+      "icon": "cloud",
+      "defaults": {"region": "auto"},
+      "placeholders": {"endpoint": "S3 endpoint from your Sevalla object storage page"},
+      "hints": ["Copy the S3 endpoint, access key and secret from the bucket's settings in Sevalla."]
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase Storage",
+      "icon": "zap",
+      "defaults": {},
+      "placeholders": {"endpoint": "https://<project-ref>.supabase.co/storage/v1/s3", "region": "eu-central-1"},
+      "hints": [
+        "Project Settings → Storage → S3 Connection: enable it and create an access key.",
+        "Region is your project's region. Backs up bucket files that a database dump does not contain."
+      ]
+    },
+    {
+      "id": "aws",
+      "name": "Amazon S3",
+      "icon": "cloud",
+      "defaults": {"region": "us-east-1"},
+      "placeholders": {"endpoint": "leave empty for AWS"},
+      "hints": []
+    },
+    {
+      "id": "generic",
+      "name": "S3-compatible",
+      "icon": "server",
+      "defaults": {"region": "us-east-1"},
+      "placeholders": {"endpoint": "https://s3.example.com"},
+      "hints": ["Backblaze B2, MinIO, Wasabi, DigitalOcean Spaces … anything that speaks the S3 API."]
+    }
+  ]
+}

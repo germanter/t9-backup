@@ -1,0 +1,13 @@
+PySide6>=6.8
+cryptography>=43
+argon2-cffi>=23.1
+psycopg[binary]>=3.2
+boto3>=1.35
+pefile>=2024.8.26
+
+# build
+pyinstaller>=6.11
+
+# tests
+pytest>=8
+moto[server]>=5

@@ -1,0 +1,46 @@
+{
+  "presets": [
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "icon": "zap",
+      "defaults": {
+        "port": 5432,
+        "database": "postgres",
+        "sslmode": "require",
+        "schemas": "public, auth, storage, supabase_migrations",
+        "no_owner": true
+      },
+      "placeholders": {
+        "host": "aws-0-<region>.pooler.supabase.com",
+        "user": "postgres.<project-ref>  or  backup_reader.<project-ref>"
+      },
+      "hints": [
+        "Use the Session pooler string (Connect → Session pooler). Port 5432 - never 6543, the transaction pooler breaks pg_dump.",
+        "The direct host db.<ref>.supabase.co is IPv6-only unless you bought the IPv4 add-on.",
+        "Recommended: a read-only backup_reader role (SQL below) instead of the postgres password.",
+        "Bucket files are not in the database dump. Back them up with an S3-Compatible Storage item (Supabase preset)."
+      ],
+      "snippet_title": "Read-only backup role",
+      "snippet": "create role backup_reader with login password '<strong-password>' bypassrls;\ngrant pg_read_all_data to backup_reader;\nalter role backup_reader set default_transaction_read_only = on;",
+      "snippet_note": "Run once in the SQL editor, then connect as backup_reader.<project-ref>.",
+      "docs_url": "https://supabase.com/docs/guides/troubleshooting/pg_dump-fails-with-query-would-be-affected-by-row-level-security-policy-1d5783"
+    },
+    {
+      "id": "neon",
+      "name": "Neon",
+      "icon": "cloud",
+      "defaults": {"port": 5432, "sslmode": "require", "no_owner": true},
+      "placeholders": {"host": "ep-<name>.<region>.aws.neon.tech", "database": "neondb"},
+      "hints": ["Use the direct (non-pooled) host - remove '-pooler' from the hostname for dumps."]
+    },
+    {
+      "id": "generic",
+      "name": "PostgreSQL server",
+      "icon": "server",
+      "defaults": {"port": 5432, "database": "postgres", "sslmode": "prefer", "no_owner": true},
+      "placeholders": {"host": "db.example.com"},
+      "hints": []
+    }
+  ]
+}
