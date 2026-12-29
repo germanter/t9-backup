@@ -13,7 +13,7 @@ APP = {
     "full_name": "T9 Backup",
 }
 
-VERSION = {"major": 0, "minor": 1, "patch": 1}
+VERSION = {"major": 0, "minor": 1, "patch": 2}
 
 # ── Data root ────────────────────────────────────────────────────────────────
 # T9 owns exactly one folder. It is found by its signature file (an empty file

@@ -8,8 +8,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/releases/latest/download/preview-dark.png">
-    <img src="https://github.com/OWNER/REPO/releases/latest/download/preview-light.png" alt="T9 Backup" width="880">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/germanter/t9-backup/releases/latest/download/preview-dark.png">
+    <img src="https://github.com/germanter/t9-backup/releases/latest/download/preview-light.png" alt="T9 Backup" width="880">
   </picture>
 </p>
 

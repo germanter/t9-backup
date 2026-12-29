@@ -4,6 +4,10 @@ Each release takes its notes from here. To release: raise `VERSION` in `central/
 add a section below named after the new version, push. An optional subtitle after ` - `
 becomes part of the release title (`## 0.2.0 - Scheduled backups` -> "T9 Backup v0.2.0 - Scheduled backups").
 
+## 0.1.2
+
+- Only one T9 runs at a time. Starting it again brings the open window to the front.
+
 ## 0.1.1
 
 - The home page now says "1 backup" instead of "1 backups".
