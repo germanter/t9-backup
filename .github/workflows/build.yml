@@ -94,7 +94,7 @@ jobs:
           python -m pip download --no-deps --only-binary=:all: --platform win_amd64 --python-version 3.13 --implementation cp msvc-runtime -d build/msvc
 
       - name: Tests
-        run: python -m pytest -q tests/test_core.py tests/test_style.py tests/test_ui.py tests/test_pg_remote.py tests/test_release.py
+        run: python -m pytest -q tests/test_core.py tests/test_style.py tests/test_ui.py tests/test_pg_remote.py tests/test_release.py tests/test_instance.py
 
       - name: PyInstaller
         run: pyinstaller build/t9.spec --noconfirm --clean --distpath dist --workpath build/work
@@ -139,7 +139,7 @@ jobs:
           /venv/bin/python -m pip install -r requirements.txt
 
       - name: Tests
-        run: /venv/bin/python -m pytest -q tests/test_core.py tests/test_style.py tests/test_ui.py tests/test_pg_remote.py tests/test_release.py
+        run: /venv/bin/python -m pytest -q tests/test_core.py tests/test_style.py tests/test_ui.py tests/test_pg_remote.py tests/test_release.py tests/test_instance.py
 
       # The screenshots on the release page, rendered from this exact commit.
       - name: Screenshots

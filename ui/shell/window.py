@@ -365,6 +365,14 @@ class MainWindow(QWidget):
         self.titlebar.set_brand_visible(on)
 
     # ── window ───────────────────────────────────────────────────────────────
+    def bring_to_front(self) -> None:
+        """Another T9 start was attempted: show this one instead."""
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
     def changeEvent(self, e) -> None:
         if e.type() == QEvent.Type.WindowStateChange:
             self.titlebar.sync_max_icon()

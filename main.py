@@ -25,6 +25,11 @@ def main() -> int:
     fonts.load()
     app.setFont(fonts.ui())          # same font before and after the stylesheet: sizes never drift
 
+    from ui.instance import SingleInstance
+    instance = SingleInstance.for_app()
+    if not instance.acquire():                      # T9 is already running: it comes forward instead
+        return 0
+
     try:
         ctx = boot()
     except Exception as e:                          # root could not be claimed, etc.
@@ -36,8 +41,10 @@ def main() -> int:
 
     from ui.shell.window import MainWindow
     win = MainWindow(ctx)
+    instance.activated.connect(win.bring_to_front)
     win.show()
     code = app.exec()
+    instance.release()
 
     from ui import tasks
     if not tasks.shutdown():
