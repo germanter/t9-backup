@@ -37,7 +37,9 @@ class RootInfo:
 
 
 def base_dir() -> Path:
-    env = os.environ.get(ROOT["base_env"])
+    import sys
+    var = ROOT["base_env"].get(sys.platform, "XDG_DATA_HOME")
+    env = os.environ.get(var)
     return Path(env) if env else Path(ROOT["fallback_base"]).expanduser()
 
 

@@ -1,7 +1,8 @@
-PySide6>=6.8
+PySide6-Essentials>=6.8   # QtCore/Gui/Widgets/Svg/Test only; 6.8 is the newest on glibc-2.34 arm64 Linux
 cryptography>=43
 argon2-cffi>=23.1
-psycopg[binary]>=3.2
+pg8000>=1.31
+certifi>=2024.2.2
 boto3>=1.35
 pefile>=2024.8.26
 
@@ -10,4 +11,5 @@ pyinstaller>=6.11
 
 # tests
 pytest>=8
+pyyaml>=6
 moto[server]>=5

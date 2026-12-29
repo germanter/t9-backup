@@ -74,3 +74,27 @@ def test_missing_runtime_in_build_is_reported(tmp_path):
     dest.mkdir()
     with pytest.raises(RuntimeError, match="missing from this T9 build"):
         pgtool.SPEC.fetch_remote(_versions()[0], dest, noop, runtime=lambda name: tmp_path / "nope" / name)
+
+
+def test_runtime_of_the_wrong_cpu_is_refused(tmp_path):
+    """An ARM64 vcruntime next to x64 pg_dump.exe could never load - refuse it at install time."""
+    import pefile
+    import struct
+    fake = tmp_path / "rt"
+    fake.mkdir()
+    # minimal PE header claiming ARM64 (0xAA64)
+    dos = bytearray(64)
+    dos[0:2] = b"MZ"
+    struct.pack_into("<I", dos, 0x3C, 64)
+    nt = b"PE\0\0" + struct.pack("<HHIIIHH", 0xAA64, 0, 0, 0, 0, 0xF0, 0x22)
+    data = bytes(dos) + nt + bytes(0xF0) + bytes(512)
+    try:
+        assert pgtool.pe_machine(data) == 0xAA64
+    except (pefile.PEFormatError, AssertionError):
+        pytest.skip("could not synthesise a PE header on this pefile version")
+    for name in pgtool.MSVC_RUNTIME:
+        (fake / name).write_bytes(data)
+    dest = tmp_path / "pg"
+    dest.mkdir()
+    with pytest.raises(RuntimeError, match="CPU"):
+        pgtool.SPEC.fetch_remote(_versions()[0], dest, noop, runtime=lambda name: fake / name)

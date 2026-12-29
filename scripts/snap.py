@@ -1,10 +1,10 @@
 """
-Dev tool: renders every page offscreen to PNGs (dark + light) for review.
-    QT_QPA_PLATFORM=offscreen python scripts/snap.py out_dir
-Uses a throwaway data root, a local PostgreSQL and a moto S3 server if present.
+Renders T9 offscreen to PNGs (dark + light), with demo data in a throwaway data root.
+    QT_QPA_PLATFORM=offscreen python scripts/snap.py out_dir            every page, for review
+    QT_QPA_PLATFORM=offscreen python scripts/snap.py out_dir release    preview-*.png for the release page
+Uses a local PostgreSQL 16 and a moto S3 server when available.
 """
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "snaps")
 OUT.mkdir(parents=True, exist_ok=True)
 BASE = Path(tempfile.mkdtemp())
-os.environ["LOCALAPPDATA"] = str(BASE)
+os.environ["LOCALAPPDATA"] = os.environ["XDG_DATA_HOME"] = str(BASE)
 
 from central import config  # noqa: E402
 
@@ -44,13 +44,15 @@ mode = sys.argv[2] if len(sys.argv) > 2 else "full"
 def seed():
     ctx.vault.create("correct horse battery staple")
     pg = ctx.registry.get("postgres")
-    if shutil.which("pg_dump"):
+    it = ctx.items.create("postgres", "supabase", "Shop · production",
+                          {"host": "127.0.0.1", "port": 5432, "database": "shop", "user": "postgres",
+                           "sslmode": "disable", "schemas": "public", "no_owner": True}, {"password": "testpw"})
+    try:  # real backups only where a local PostgreSQL 16 runs (dev machine); CI has none
         ctx.tools.install_folder("pg", Path("/usr/lib/postgresql/16/bin"), noop)
-        it = ctx.items.create("postgres", "supabase", "Shop · production",
-                              {"host": "127.0.0.1", "port": 5432, "database": "shop", "user": "postgres",
-                               "sslmode": "disable", "schemas": "public", "no_owner": True}, {"password": "testpw"})
         for _ in range(3):
             runner.run_backup(ctx.items, pg, it, ctx.vault, ctx.tools, noop)
+    except Exception as e:
+        print("pg seed skipped:", type(e).__name__)
     ctx.items.create("postgres", "neon", "Analytics", {"host": "ep-cool-dawn.eu-central-1.aws.neon.tech",
                      "port": 5432, "database": "neondb", "user": "app", "sslmode": "require"}, {"password": "x"})
     try:
@@ -101,6 +103,20 @@ ctx.vault.lock()
 win = MainWindow(ctx)
 win.resize(1320, 820)
 win.show()
+
+if mode == "release":
+    # The release page images (preview-dark.png, preview-light.png), made by CI on every release.
+    ctx.vault.unlock("correct horse battery staple")
+    win.unlocked()
+    for m in ("dark", "light"):
+        theme.set_mode(m)
+        win.go_home()
+        app.processEvents()
+        win.grab().save(str(OUT / f"preview-{m}.png"))
+    from ui import tasks as _t  # noqa: E402
+    _t.shutdown()
+    print("wrote preview-dark.png, preview-light.png to", OUT)
+    sys.exit(0)
 
 
 def run():

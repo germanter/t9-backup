@@ -208,3 +208,37 @@ def test_drafts_one_per_engine_secrets_sealed(ctx):
     assert d.get("postgres")["name"] == "" and d.secrets("postgres") == {}
     d.discard("postgres")
     assert d.get("postgres") is None and [x["feature"] for x in d.list()] == ["s3"]
+
+
+@pytest.mark.skipif(__import__("sys").platform == "win32", reason="Linux key-file backend")
+def test_linux_creds_are_bound_to_machine_and_private(ctx, monkeypatch):
+    from core import creds
+    ctx.creds.set_many("i", {"password": "vaxa91"})
+    kf = ctx.root.sub("secrets") / creds.KEY_FILE
+    assert oct(kf.stat().st_mode & 0o777) == "0o600"
+    creds._key_cache.clear()
+    monkeypatch.setattr(creds, "_machine_id", lambda: b"another-machine")      # folder copied elsewhere
+    with pytest.raises(Exception):
+        ctx.creds.get("i", "password")
+    creds._key_cache.clear()
+
+
+def test_link_system_tool_is_not_copied(ctx):
+    import shutil
+    if not shutil.which("pg_dump"):
+        pytest.skip("no system pg_dump")
+    found = ctx.tools.system_found("pg")
+    assert found, "system pg_dump should be detected"
+    folder, version = found[0]
+    t = ctx.tools.link_system("pg", folder)
+    assert t.linked and t.exe("pg_dump").parent == folder
+    assert not any(p.name.startswith("pg_dump") for p in t.path.iterdir())   # nothing copied
+    assert ctx.tools.pick("pg").version == version
+    assert ctx.tools.verify("pg", version).status == "ok"
+    ctx.tools.remove("pg", version)
+    assert ctx.tools.installed("pg") == [] and (folder / "pg_dump").exists()  # system untouched
+
+
+def test_count_plural():
+    from shared import fmt
+    assert (fmt.count(1, "backup"), fmt.count(0, "backup"), fmt.count(3, "item")) == ("1 backup", "0 backups", "3 items")

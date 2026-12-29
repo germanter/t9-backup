@@ -1,0 +1,24 @@
+# Changelog
+
+Each release takes its notes from here. To release: raise `VERSION` in `central/config.py`,
+add a section below named after the new version, push. An optional subtitle after ` - `
+becomes part of the release title (`## 0.2.0 - Scheduled backups` -> "T9 Backup v0.2.0 - Scheduled backups").
+
+## 0.1.1
+
+- The home page now says "1 backup" instead of "1 backups".
+- New versions are built and published automatically for Windows and Linux, x64 and ARM64.
+
+## 0.1.0 - First release
+
+T9 Backup keeps local, encrypted copies of your databases and buckets. One file, no installer, no account, no cloud of its own.
+
+- **PostgreSQL**: full logical backups with `pg_dump` from Supabase, Neon or any PostgreSQL server. Presets fill in the right host, port and SSL settings, and show a ready-made read-only role you can paste into your SQL editor.
+- **S3-compatible storage**: every object in a bucket, or under a prefix, archived into one file. Works with Cloudflare R2, Sevalla, Supabase Storage, Amazon S3, Backblaze B2 and MinIO.
+- **Encrypted by default**: one master password protects every private backup (AES-256-GCM, Argon2id). The password is never stored, and a backup file plus the password open on any machine, even if this PC is gone.
+- **Private or public per item**: private backups are encrypted and always ask for the password to open; public ones are stored as plain files. Chosen once, when the item is created.
+- **Credentials stay on this computer**: sealed with Windows DPAPI, or a per-user key on Linux. Moving the data folder to another PC or user does not expose them.
+- **Drafts**: a half-filled form is saved as you type, one per engine, and waits in the sidebar.
+- **Offline aware**: T9 notices when the internet is gone, shows it in the title bar and stops running jobs cleanly.
+- **pg_dump on demand**: on Windows, the Tools page downloads only the PostgreSQL client tools (about 5 MB instead of the 330 MB installer) and keeps them updated. On Linux it uses the system's `postgresql-client`.
+- Light and dark themes, dates in your system's format, one data folder that T9 never steps outside of.

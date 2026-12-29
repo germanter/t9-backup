@@ -61,8 +61,11 @@ def test_version_only_in_central():
     assert not bad, bad
 
 
-def test_build_script_is_windows_safe():
-    raw = (ROOT / "build.bat").read_bytes()
-    assert b"\r\n" in raw and raw.count(b"\n") == raw.count(b"\r\n"), "build.bat must use CRLF line endings"
-    text = raw.decode()
-    assert "taskkill /IM T9.exe" in text and "del /f /q dist\\T9.exe" in text, "build.bat must replace the old exe"
+def test_one_workflow_builds_all_four():
+    """The workflow is the only build entry point and it produces exactly the four targets."""
+    import yaml
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8"))
+    targets = {(job, m["arch"]) for job in ("windows", "linux") for m in wf["jobs"][job]["strategy"]["matrix"]["include"]}
+    assert targets == {("windows", "x64"), ("windows", "arm64"), ("linux", "x64"), ("linux", "arm64")}
+    for leftover in ("build.bat", "build-linux.sh", "build/linux-container.sh"):
+        assert not (ROOT / leftover).exists(), f"{leftover}: the workflow is the only build entry point"

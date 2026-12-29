@@ -4,6 +4,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 
+def count(n: int, word: str) -> str:
+    """'1 backup', '3 backups'."""
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 def size(n: int | float | None) -> str:
     if n is None:
         return "-"

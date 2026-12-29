@@ -107,7 +107,8 @@ class SettingsPage(QWidget):
     # ── security ─────────────────────────────────────────────────────────────
     def _security(self) -> Card:
         self.pw_progress = ProgressLine()
-        backend = ("Windows DPAPI", "ok") if creds.BACKEND == "dpapi" else ("Dev key file · not device-bound", "warn")
+        backend = (("Windows DPAPI", "ok") if creds.BACKEND == "dpapi"
+                   else ("Key file · this user + PC", "neutral"))
         return _section(
             "Security",
             vbox(_row("Master password", "Encrypts every backup. Changing it re-wraps each backup's key - "
@@ -115,7 +116,7 @@ class SettingsPage(QWidget):
                       Button("Change…", "key-round", "secondary", "sm", self._change_password)),
                  self.pw_progress, spacing="sm"),
             _row("Ask password on login", "Off: T9 opens without asking. The key is then kept sealed to this "
-                 "Windows user and PC. Decrypting a backup always asks.",
+                 "user and PC. Decrypting a backup always asks.",
                  Toggle(self.ctx.settings.get("ask_password_on_login"), self._set_ask_password)),
             _row("Credentials", "Connection secrets are sealed per field with a random salt.",
                  Badge(*backend),

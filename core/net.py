@@ -22,7 +22,8 @@ TIMEOUT = 30
 
 
 def _ctx() -> ssl.SSLContext:
-    return ssl.create_default_context()
+    from core.tls import context
+    return context()
 
 
 def _open(url: str, headers: dict | None = None, method: str = "GET", timeout: float = TIMEOUT):

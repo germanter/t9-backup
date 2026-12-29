@@ -9,6 +9,10 @@ sys/tools/<tool_id>/<version>/
     tool.json        version, source, sha256 of every file
     <files…>
 Several versions can live side by side; features pick the one they need.
+
+A tool can also be *linked*: tool.json then points at a folder the system's
+package manager owns (Linux: /usr/lib/postgresql/17/bin). Nothing is copied,
+so apt/dnf updates keep it current; removing the link never touches it.
 """
 from __future__ import annotations
 
@@ -69,9 +73,17 @@ class InstalledTool:
     def major(self) -> int:
         return vkey(self.version)[0]
 
+    @property
+    def linked(self) -> bool:
+        return bool(self.doc.get("linked"))
+
+    @property
+    def bin_dir(self) -> Path:
+        return Path(self.doc["linked"]) if self.linked else self.path
+
     def exe(self, name: str) -> Path:
         suffix = ".exe" if sys.platform == "win32" else ""
-        return self.path / f"{name}{suffix}"
+        return self.bin_dir / f"{name}{suffix}"
 
 
 class ToolSpec:
@@ -94,6 +106,10 @@ class ToolSpec:
 
     def install_folder(self, folder: Path, dest: Path, progress: Progress) -> dict:
         raise NotImplementedError
+
+    def system_candidates(self) -> list[Path]:
+        """Folders where the OS already has this tool (linked, not copied)."""
+        return []
 
     def probe_version(self, dest: Path) -> str:
         suffix = ".exe" if sys.platform == "win32" else ""
@@ -125,6 +141,10 @@ class ToolManager:
                 t = InstalledTool(tool_id, doc["version"], d, doc)
                 if verify:
                     self._verify(t)
+                elif t.linked:
+                    probe = self.specs[tool_id].version_probe
+                    ok = t.exe(probe).is_file()
+                    t.status, t.problem = ("ok", "") if ok else ("broken", f"{t.bin_dir} no longer has {probe}")
                 else:
                     missing = [f for f in doc.get("files", {}) if not (d / f).is_file()]
                     t.status = "broken" if missing else "ok"
@@ -133,6 +153,14 @@ class ToolManager:
         return sorted(out, key=lambda t: vkey(t.version), reverse=True)
 
     def _verify(self, t: InstalledTool) -> None:
+        if t.linked:
+            try:
+                found = self.specs[t.tool_id].probe_version(t.bin_dir)
+                t.status, t.problem = ("ok", "") if found == t.version else (
+                    "ok", f"system now has {found}")
+            except Exception as e:
+                t.status, t.problem = "broken", str(e)
+            return
         bad = []
         for rel, digest in t.doc.get("files", {}).items():
             p = t.path / rel
@@ -204,8 +232,45 @@ class ToolManager:
         spec = self.specs[tool_id]
         return self._install(tool_id, str(folder), lambda d: spec.install_folder(folder, d, progress), progress)
 
+    def system_found(self, tool_id: str) -> list[tuple[Path, str]]:
+        """(folder, version) for every system installation that answers --version."""
+        spec = self.specs[tool_id]
+        out, seen = [], set()
+        for folder in spec.system_candidates():
+            try:
+                real = folder.resolve()
+                if real in seen:
+                    continue
+                seen.add(real)
+                out.append((folder, spec.probe_version(folder)))
+            except Exception:
+                continue
+        return sorted(out, key=lambda x: vkey(x[1]), reverse=True)
+
+    def link_system(self, tool_id: str, folder: Path) -> InstalledTool:
+        """Register a system installation without copying it."""
+        spec = self.specs[tool_id]
+        version = spec.probe_version(folder)
+        doc = migrations.stamp("tool", {
+            "tool": tool_id,
+            "version": version,
+            "installed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "source": f"system: {folder}",
+            "linked": str(folder),
+            "files": {},
+        })
+        dest = self.dir / tool_id / f"{version}-system"
+        if dest.exists():
+            fs.delete(dest)
+        fs.write_json(dest / "tool.json", doc)
+        return InstalledTool(tool_id, version, dest, doc, "ok")
+
     def remove(self, tool_id: str, version: str) -> None:
-        fs.delete(self.dir / tool_id / version)
+        """Removes T9's copy, or only the link (a system installation is never touched)."""
+        for t in self.installed(tool_id):
+            if t.version == version:
+                fs.delete(t.path)
+                return
 
     def remove_all(self, tool_id: str) -> None:
         p = self.dir / tool_id

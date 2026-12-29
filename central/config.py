@@ -13,15 +13,15 @@ APP = {
     "full_name": "T9 Backup",
 }
 
-VERSION = {"major": 0, "minor": 1, "patch": 0}
+VERSION = {"major": 0, "minor": 1, "patch": 1}
 
 # ── Data root ────────────────────────────────────────────────────────────────
 # T9 owns exactly one folder. It is found by its signature file (an empty file
 # whose NAME is the mark). Occupied folders without the signature are never
 # touched: T9 moves on to T9_1, T9_2 … T9_<max_slots>.
 ROOT = {
-    "base_env": "LOCALAPPDATA",          # Windows; other OSes fall back below
-    "fallback_base": "~/.local/share",
+    "base_env": {"win32": "LOCALAPPDATA", "linux": "XDG_DATA_HOME"},   # per OS (sys.platform)
+    "fallback_base": "~/.local/share",                                # XDG default when unset
     "dir_name": "T9",
     "signature": "LziOWEDN8283BDmxk0T9",
     "max_slots": 999,

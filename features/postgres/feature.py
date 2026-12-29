@@ -33,15 +33,42 @@ def _schemas(cfg: dict) -> list[str]:
     return [s.strip() for s in (cfg.get("schemas") or "").replace("\n", ",").split(",") if s.strip()]
 
 
+def _connect(cfg: dict, secrets: dict):
+    """
+    pg8000 (pure Python, so it runs on every OS and CPU T9 ships for).
+    sslmode follows libpq: disable · prefer (TLS, else plain) · require (TLS, no cert check)
+    · verify-full (TLS + certificate + host name).
+    """
+    import pg8000.native
+
+    from core.tls import context
+    mode = cfg.get("sslmode") or "prefer"
+
+    def connect(ssl_ctx):
+        return pg8000.native.Connection(
+            user=cfg["user"], password=secrets.get("password", ""), host=cfg["host"],
+            port=int(cfg.get("port") or 5432), database=cfg.get("database") or "postgres",
+            ssl_context=ssl_ctx, timeout=20, application_name="T9 Backup")
+
+    if mode == "disable":
+        return connect(None)
+    if mode == "verify-full":
+        return connect(context(verify=True))
+    if mode == "prefer":
+        try:
+            return connect(context(verify=False))
+        except Exception:
+            return connect(None)
+    return connect(context(verify=False))          # require
+
+
 def server_version(cfg: dict, secrets: dict) -> tuple[int, str]:
-    import psycopg
-    with psycopg.connect(
-        host=cfg["host"], port=int(cfg.get("port") or 5432), dbname=cfg.get("database") or "postgres",
-        user=cfg["user"], password=secrets.get("password", ""), sslmode=cfg.get("sslmode") or "prefer",
-        connect_timeout=20, application_name="T9 Backup",
-    ) as conn:
-        num = int(conn.execute("show server_version_num").fetchone()[0])
-        text = conn.execute("show server_version").fetchone()[0]
+    conn = _connect(cfg, secrets)
+    try:
+        num = int(conn.run("show server_version_num")[0][0])
+        text = conn.run("show server_version")[0][0]
+    finally:
+        conn.close()
     return num // 10000, text
 
 

@@ -5,8 +5,11 @@ Windows: DPAPI (CryptProtectData, current-user scope). The blob can only be
 opened by this Windows account on this machine. Every field gets its own
 random 16-byte entropy - a real per-secret salt, stored beside the blob.
 
-Other OSes (development only): AES-GCM with a key file in secr/. Not
-device-bound; `BACKEND` reports it so the UI can say so honestly.
+Linux: AES-256-GCM with a key derived (HKDF) from a random key file in secr/
+(mode 0600, readable by this user only) + this machine's id + the user id.
+Copying the T9 folder to another PC, or opening it as another user, does not
+decrypt it. Weaker than DPAPI against a process already running as this user;
+`BACKEND` reports which one is active so the UI can say so.
 """
 from __future__ import annotations
 
@@ -17,7 +20,7 @@ from pathlib import Path
 
 from core import fs, migrations
 
-BACKEND = "dpapi" if sys.platform == "win32" else "dev-keyfile"
+BACKEND = "dpapi" if sys.platform == "win32" else "linux-keyfile"
 
 
 # ── platform primitive ───────────────────────────────────────────────────────
@@ -69,20 +72,44 @@ if BACKEND == "dpapi":
         return _take(out)
 
 else:
+    from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-    def _devkey(secrets_dir: Path) -> bytes:
-        p = secrets_dir / ".devkey"
+    KEY_FILE = ".localkey"
+    _key_cache: dict[str, bytes] = {}
+
+    def _machine_id() -> bytes:
+        for p in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
+            try:
+                v = Path(p).read_text().strip()
+                if v:
+                    return v.encode()
+            except OSError:
+                pass
+        import socket
+        return socket.gethostname().encode()
+
+    def _local_key(secrets_dir: Path) -> bytes:
+        cache_key = str(secrets_dir)
+        if cache_key in _key_cache:
+            return _key_cache[cache_key]
+        p = secrets_dir / KEY_FILE
         if not p.exists():
             fs.write_bytes(p, os.urandom(32))
-        return p.read_bytes()
+        os.chmod(p, 0o600)
+        os.chmod(secrets_dir, 0o700)
+        key = HKDF(algorithm=hashes.SHA256(), length=32, salt=_machine_id(),
+                   info=f"T9 credentials|uid={os.getuid()}".encode()).derive(p.read_bytes())
+        _key_cache[cache_key] = key
+        return key
 
     def _protect(data: bytes, entropy: bytes, secrets_dir: Path) -> bytes:
         n = os.urandom(12)
-        return n + AESGCM(_devkey(secrets_dir)).encrypt(n, data, entropy)
+        return n + AESGCM(_local_key(secrets_dir)).encrypt(n, data, entropy)
 
     def _unprotect(blob: bytes, entropy: bytes, secrets_dir: Path) -> bytes:
-        return AESGCM(_devkey(secrets_dir)).decrypt(blob[:12], blob[12:], entropy)
+        return AESGCM(_local_key(secrets_dir)).decrypt(blob[:12], blob[12:], entropy)
 
 
 def seal(data: bytes, secrets_dir: Path) -> dict:

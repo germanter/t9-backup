@@ -36,6 +36,7 @@ def _is_system_dll(name: str) -> bool:
 
 # Microsoft C/C++ runtime. One source only: the copy built into T9.exe (build/t9.spec bundles it
 # into "runtime/"). It is copied into each tool folder, never taken from the archive or the system.
+# It is x64 in every build, because the PostgreSQL tools are x64 (emulated on Windows on ARM).
 MSVC_RUNTIME = {"vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll",
                 "msvcp140_2.dll", "concrt140.dll"}
 
@@ -44,7 +45,17 @@ def bundled_runtime(name: str) -> Path:
     path = bundle.base() / "runtime" / name
     if getattr(sys, "frozen", False):
         return path
-    return path if path.is_file() else Path(sys.base_prefix) / name     # running from source: python's copy
+    built = bundle.base() / "build" / "runtime-x64" / name             # from source, after a build
+    return built if built.is_file() else Path(sys.base_prefix) / name
+
+
+def pe_machine(data: bytes) -> int | None:
+    """CPU type of a Windows binary (0x8664 x64, 0xAA64 arm64), None if not a PE file."""
+    import pefile
+    try:
+        return pefile.PE(data=data, fast_load=True).FILE_HEADER.Machine
+    except pefile.PEFormatError:
+        return None
 
 
 def _imports(data: bytes) -> list[str]:
@@ -68,6 +79,7 @@ def _extract_closure(z: zipfile.ZipFile, dest: Path, progress: Progress,
     todo = [f"{e}.exe" for e in EXES]
     done: list[str] = []
     seen: set[str] = set()
+    tools_machine: int | None = None
     while todo:
         name = todo.pop(0).lower()
         if name in seen:
@@ -76,7 +88,11 @@ def _extract_closure(z: zipfile.ZipFile, dest: Path, progress: Progress,
         if name in MSVC_RUNTIME:                       # always from T9.exe, even if the archive has one
             src = runtime(name)
             if not src.is_file():
-                raise RuntimeError(f"{name} is missing from this T9 build. Rebuild T9 with build.bat.")
+                raise RuntimeError(f"{name} is missing from this T9 build. This T9 build is incomplete; use an official build.")
+            m = pe_machine(src.read_bytes())
+            if m is not None and tools_machine is not None and m != tools_machine:
+                raise RuntimeError(f"{name} in this T9 build is for CPU {m:#x}, the PostgreSQL tools "
+                                   f"need {tools_machine:#x}. This T9 build is incomplete; use an official build.")
             shutil.copy2(src, dest / name)
             done.append(name)
             continue
@@ -89,6 +105,8 @@ def _extract_closure(z: zipfile.ZipFile, dest: Path, progress: Progress,
             continue
         progress(None, f"Fetching {name}")
         data = z.read(info)
+        if name.endswith(".exe") and tools_machine is None:
+            tools_machine = pe_machine(data)
         (dest / info.filename.rsplit("/", 1)[-1]).write_bytes(data)
         done.append(name)
         for dep in _imports(data):
@@ -133,6 +151,24 @@ class PgToolSpec(ToolSpec):
             if net.exists(url):
                 return v, url
         raise RuntimeError(f"No Windows binaries published for PostgreSQL {major}.")
+
+    def system_candidates(self) -> list[Path]:
+        import glob
+        import shutil as _sh
+        found: list[Path] = []
+        on_path = _sh.which("pg_dump")
+        if on_path:
+            found.append(Path(on_path).resolve().parent)
+        if sys.platform == "win32":
+            patterns = [r"C:\Program Files\PostgreSQL\*\bin"]
+        else:
+            patterns = ["/usr/lib/postgresql/*/bin",        # Debian / Ubuntu (apt)
+                        "/usr/pgsql-*/bin",                 # RHEL / Fedora (PGDG dnf)
+                        "/opt/homebrew/opt/postgresql@*/bin", "/usr/local/opt/postgresql@*/bin"]
+        for pat in patterns:
+            found += [Path(p) for p in glob.glob(pat)]
+        suffix = ".exe" if sys.platform == "win32" else ""
+        return [p for p in found if (p / f"pg_dump{suffix}").is_file()]
 
     # ── installers ───────────────────────────────────────────────────────────
     def install_remote(self, version: str, dest: Path, progress: Progress) -> dict:

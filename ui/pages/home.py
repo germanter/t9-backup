@@ -31,7 +31,7 @@ class HomePage(QWidget):
         self.scroll.add(110)
         self.scroll.add(text("What should we back up?", "display", align=Qt.AlignmentFlag.AlignCenter))
         n = len(items)
-        sub = (f"{n} item{'s' if n != 1 else ''} configured · pick one on the left, or add another"
+        sub = (f"{fmt.count(n, 'item')} configured · pick one on the left, or add another"
                if n else "Pick an engine to add your first item")
         self.scroll.add(text(sub, "muted", align=Qt.AlignmentFlag.AlignCenter))
         self.scroll.add(SPACE["xl"])
@@ -55,4 +55,4 @@ class HomePage(QWidget):
                 count += len(bs)
                 total += sum(b.size for b in bs)
             self.scroll.add(SPACE["md"])
-            self.scroll.add(hbox("stretch", text(f"{count} backups · {fmt.size(total)} on disk", "faint"), "stretch"))
+            self.scroll.add(hbox("stretch", text(f"{fmt.count(count, 'backup')} · {fmt.size(total)} on disk", "faint"), "stretch"))

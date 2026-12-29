@@ -44,10 +44,14 @@ class ToolCard(Card):
         self.add(Divider())
         self.rows = vbox(spacing="xxs")
         self.add(self.rows)
+        self.system: list[tuple[Path, str]] = []
+        self._error = ""
         self.refresh()
         self._remote_ok = False
-        self._load_remote()
-        page.win.net.changed.connect(self._net_changed)
+        self._load_system()
+        if REMOTE_OK:                                  # official downloads exist for Windows only
+            self._load_remote()
+            page.win.net.changed.connect(self._net_changed)
 
     # ── data ─────────────────────────────────────────────────────────────────
     def _net_changed(self, online: bool) -> None:
@@ -55,6 +59,12 @@ class ToolCard(Card):
             self._load_remote()                       # back online: fetch the list we missed
         elif not online and not self._remote_ok:
             self._fill_menu(error="offline")
+
+    def _load_system(self) -> None:
+        def done(found):
+            self.system = found
+            self._fill_menu(self._error)
+        tasks.run(lambda *_: self.tools.system_found(self.spec.id), done, lambda _e: None)
 
     def _load_remote(self) -> None:
         if self.page.win.net.online is False:
@@ -69,24 +79,39 @@ class ToolCard(Card):
 
         def fail(e):
             self.remote = []
+            self._error = str(e)
             self._fill_menu(error=str(e))
 
         tasks.run(lambda *_: self.spec.remote_versions(), done, fail)
 
     def _fill_menu(self, error: str = "") -> None:
-        items = [DropdownItem(kind="header", label="Download official build")]
-        if error == "offline":
-            items.append(DropdownItem("__x", "Offline", "wifi-off", "Connect to the internet to download", disabled=True))
-        elif error:
-            items.append(DropdownItem("__x", "Version list unavailable", "wifi-off", error[:80], disabled=True))
-        for i, v in enumerate(r for r in self.remote if r.supported):
-            note = "latest" if i == 0 else "supported"
-            items.append(DropdownItem(v.version, f"PostgreSQL {v.version}" if self.spec.id == "pg" else v.version,
-                                      "download", note if REMOTE_OK else "Windows only - use From folder",
-                                      disabled=not REMOTE_OK))
-        items += [DropdownItem(kind="separator"),
-                  DropdownItem("__zip", "From .zip archive…", "file-archive", "An official binaries zip you downloaded"),
-                  DropdownItem("__folder", "From folder…", "folder", "An existing bin folder on this PC")]
+        self._error = error
+        items = []
+        # 1. what the OS already has (linked, kept current by the package manager)
+        items.append(DropdownItem(kind="header", label="On this system"))
+        for folder, version in self.system:
+            items.append(DropdownItem(f"sys:{folder}", f"Use system {version}", "link", str(folder)))
+        if not self.system:
+            hint = ("Install postgresql-client with your package manager, e.g. "
+                    "sudo apt install postgresql-client-17" if not REMOTE_OK else "No PostgreSQL installation found")
+            items.append(DropdownItem("__none", "None found", "search-x", hint, disabled=True))
+        # 2. official downloads (Windows)
+        if REMOTE_OK:
+            items.append(DropdownItem(kind="header", label="Download official build"))
+            if error == "offline":
+                items.append(DropdownItem("__x", "Offline", "wifi-off", "Connect to the internet to download",
+                                          disabled=True))
+            elif error:
+                items.append(DropdownItem("__x", "Version list unavailable", "wifi-off", error[:80], disabled=True))
+            for i, v in enumerate(r for r in self.remote if r.supported):
+                items.append(DropdownItem(v.version, f"PostgreSQL {v.version}", "download",
+                                          "latest" if i == 0 else "supported"))
+        # 3. by hand
+        items.append(DropdownItem(kind="separator"))
+        if REMOTE_OK:
+            items.append(DropdownItem("__zip", "From .zip archive…", "file-archive",
+                                      "An official binaries zip you downloaded"))
+        items.append(DropdownItem("__folder", "Copy from folder…", "folder", "A bin folder on this PC (copied into T9)"))
         self.install.set_items(items)
 
     def _newer_for(self, t: InstalledTool) -> RemoteVersion | None:
@@ -116,7 +141,8 @@ class ToolCard(Card):
             src = t.doc.get("source", "")
             sub = f"{Path(src).name if '://' in src else src}"
             when = fmt.ago_text(t.doc.get("installed_utc"))
-            row = ListRow(f"{self.spec.name} {t.version}", sub, when, leading=Icon("package", 16, "text_2"),
+            row = ListRow(f"{self.spec.name} {t.version}" + ("  (system)" if t.linked else ""), sub, when,
+                          leading=Icon("link" if t.linked else "package", 16, "text_2"),
                           trailing=trailing, mono_subtitle=True)
             if t.problem:
                 row.setToolTip(t.problem)
@@ -142,7 +168,10 @@ class ToolCard(Card):
         tasks.run(lambda prog, _c: fn(prog), done, fail, self.progress.update_progress, on_finally=fin)
 
     def _install_choice(self, choice: str) -> None:
-        if choice == "__zip":
+        if choice.startswith("sys:"):
+            folder = Path(choice[4:])
+            self._run("Linking…", lambda p: self.tools.link_system(self.spec.id, folder), "Linked {v}")
+        elif choice == "__zip":
             path, _ = QFileDialog.getOpenFileName(self, "Choose binaries zip", "", "Zip archives (*.zip)")
             if path:
                 self._run("Reading archive…", lambda p: self.tools.install_archive(self.spec.id, Path(path), p),
@@ -179,8 +208,9 @@ class ToolCard(Card):
                   lambda e: message(self, "Verification failed", str(e), "err"))
 
     def _remove(self, t: InstalledTool) -> None:
-        if confirm(self, f"Remove {self.spec.name} {t.version}?", "Backups are not affected. "
-                   "You can reinstall it any time.", "Remove", danger=True):
+        body = ("Only T9's link is removed; the system installation stays as it is." if t.linked
+                else "Backups are not affected. You can reinstall it any time.")
+        if confirm(self, f"Remove {self.spec.name} {t.version}?", body, "Remove", danger=True):
             self.tools.remove(self.spec.id, t.version)
             self.refresh()
             self.page.win.tools_changed()
