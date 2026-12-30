@@ -6,7 +6,6 @@ import os
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -58,29 +57,6 @@ def test_terminal_signal_ends_the_app(tmp_path, sig):
     assert time.monotonic() - t0 < 3
     assert "KeyboardInterrupt" not in err and "Traceback" not in err
     assert not list(tmp_path.glob("t9-*.lock"))            # the instance lock was released
-
-
-def test_quit_now_skips_the_backup_question_and_closes(monkeypatch):
-    """Ctrl+C while a backup runs: no dialog, the backup is cancelled, the window closes."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
-    app = QApplication.instance() or QApplication([])
-    from core.bootstrap import boot
-    import ui.shell.window as window_mod
-    monkeypatch.setenv("XDG_DATA_HOME", tempfile.mkdtemp())
-    monkeypatch.setenv("LOCALAPPDATA", tempfile.mkdtemp())
-    ctx = boot()
-    ctx.vault.create("correct horse battery")
-    win = window_mod.MainWindow(ctx)
-    win.show()
-    monkeypatch.setattr(win.jobs, "any_running", lambda: True)
-    win.jobs._tasks["x"] = None
-    cancelled = []
-    monkeypatch.setattr(win.jobs, "cancel", lambda i: cancelled.append(i))
-    monkeypatch.setattr(window_mod, "confirm", lambda *a, **k: pytest.fail("Ctrl+C must not ask"))
-    win.quit_now()
-    app.processEvents()
-    assert not win.isVisible() and cancelled == ["x"]
 
 
 # A stand-in for T9: ties children to itself, starts a long child, prints its pid, then dies hard.

@@ -42,7 +42,7 @@ If tag `v<version>` does not exist yet, the workflow builds and tests the four f
 
 A missing CHANGELOG section stops the release before anything is built, and `tests/test_release.py` catches it locally first. Pushing a version that is already released does nothing.
 
-For binaries without a release: **Actions → build → Run workflow**. The four files appear under the run's *Artifacts*.
+**Actions → build → Run workflow** releases the current version if it has no release yet (for example to retry one that failed). For an already released version it only builds; the four files appear under the run's *Artifacts*.
 
 ARM64 runners (`windows-11-arm`, `ubuntu-24.04-arm`) are free for public repositories; private repositories pay for them from the plan's minutes.
 

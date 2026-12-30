@@ -638,3 +638,17 @@ def test_row_menu_button_shows_its_hover_on_any_row(app, win, mode, row_state):
             set_prop(btn, "open", True)
         app.processEvents()
         assert px(edge) != row_bg, f"{state} on a {row_state} row in {mode}"
+
+
+def test_quit_now_skips_the_backup_question_and_closes(app, win, monkeypatch):
+    """Ctrl+C while a backup runs: no dialog, the backup is cancelled, the window closes."""
+    import ui.shell.window as window_mod
+    monkeypatch.setattr(win.jobs, "any_running", lambda: True)
+    monkeypatch.setitem(win.jobs._tasks, "x", None)
+    cancelled = []
+    monkeypatch.setattr(win.jobs, "cancel", lambda i: cancelled.append(i))
+    monkeypatch.setattr(window_mod, "confirm", lambda *a, **k: pytest.fail("Ctrl+C must not ask"))
+    monkeypatch.setattr(QApplication, "quit", lambda *a: None)   # the test app keeps running
+    win.quit_now()
+    app.processEvents()
+    assert not win.isVisible() and cancelled == ["x"]

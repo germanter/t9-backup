@@ -29,6 +29,7 @@ def test_changelog_has_current_version():
 def test_version_bump_triggers_the_workflow():
     assert "central/config.py" in ON["push"]["paths"]
     assert "CHANGELOG.md" in ON["push"]["paths"]
+    assert ".github/workflows/build.yml" in ON["push"]["paths"]       # a fixed workflow runs again
     assert "tags" not in ON["push"], "a version bump releases; tags are made by the workflow"
     assert WF["jobs"]["release"]["needs"] == ["version", "windows", "linux"]
 
@@ -85,8 +86,9 @@ def _decide(tmp_path, event, branch, tags):
     ("push", "main", False, ("true", "true")),              # new version on main -> release
     ("push", "main", True, ("false", "false")),             # already released -> nothing
     ("push", "feature", False, ("false", "false")),         # other branch -> nothing
-    ("workflow_dispatch", "main", False, ("false", "true")),  # manual run -> build only
-    ("workflow_dispatch", "main", True, ("false", "true")),
+    ("workflow_dispatch", "main", False, ("true", "true")),   # manual run, unreleased -> release (retry)
+    ("workflow_dispatch", "main", True, ("false", "true")),   # manual run, released -> build only
+    ("workflow_dispatch", "feature", False, ("false", "true")),
 ])
 def test_decide(tmp_path, event, branch, released, want):
     ver = release.version()
