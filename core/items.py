@@ -33,6 +33,7 @@ class Item:
     created: str = ""
     updated: str = ""
     encrypted: bool = True          # private (True) / public (False) - fixed at creation
+    pinned: str = ""                # when it was pinned (ISO time); "" = not pinned
     schema_version: int = 1
 
     def to_doc(self) -> dict:
@@ -99,12 +100,27 @@ class ItemStore:
         stored = self.get(item.id)
         if stored.encrypted != item.encrypted:
             raise ValueError("Private / public is fixed when an item is created.")
+        item.pinned = stored.pinned                 # pinning is its own action (set_pinned), never an edit
         item.updated = now_iso()
         self._write(item)
         if secrets:
             self.creds.set_many(item.id, secrets)
         self.log(item.id, "updated", secrets_changed=sorted(secrets or {}))
         return item
+
+    def set_pinned(self, item_id: str, on: bool) -> Item:
+        """Pin / unpin. Not an edit: `updated` and the activity log stay as they are."""
+        item = self.get(item_id)
+        if bool(item.pinned) != on:
+            item.pinned = now_iso() if on else ""
+            self._write(item)
+        return item
+
+    @staticmethod
+    def pinned_first(items: list[Item]) -> list[Item]:
+        """Pinned items on top (last pinned first), the rest in their given order."""
+        pins = sorted((i for i in items if i.pinned), key=lambda i: i.pinned, reverse=True)
+        return pins + [i for i in items if not i.pinned]
 
     def delete(self, item_id: str) -> None:
         fs.delete(self.item_dir(item_id))

@@ -1,13 +1,16 @@
 """
 Selectable row used by the sidebar, the backup history and the tools list:
 [leading] title / subtitle ……… meta [trailing widgets]
+
+With hover_trailing (the sidebar's ⋮ menu), the hover widgets take the place of meta + trailing
+while the mouse is on the row, so the title never gives up width to a hidden button.
 """
 from __future__ import annotations
 
 from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout, QWidget
 
 from ui.components.icon import Icon
 from ui.components.layout import ElidedLabel, set_prop, text
@@ -31,7 +34,7 @@ class ListRow(QFrame):
         pad_v = SPACE["sm"] if dense else SPACE["sm"] + 3
         lay = QHBoxLayout(self)
         lay.setContentsMargins(SPACE["sm"] + 2, pad_v, SPACE["sm"] + 2, pad_v)
-        lay.setSpacing(SPACE["md"])
+        lay.setSpacing(SPACE["sm"])
 
         lead = QHBoxLayout()
         lead.setSpacing(SPACE["gap"])
@@ -51,30 +54,50 @@ class ListRow(QFrame):
         lead.addLayout(col, 1)
         lay.addLayout(lead, 1)
 
+        # meta + trailing: one compact cluster (small gaps), apart from the title by a normal gap
+        self.info = QWidget()
+        info = QHBoxLayout(self.info)
+        info.setContentsMargins(0, 0, 0, 0)
+        info.setSpacing(SPACE["xs"] + 2)
         self.meta = text(meta, "faint")
         if meta:
-            lay.addWidget(self.meta, 0, Qt.AlignmentFlag.AlignVCenter)
-
+            info.addWidget(self.meta, 0, Qt.AlignmentFlag.AlignVCenter)
         self._actions = trailing or []
         self._hover_actions = hover_actions
         for w in self._actions:
-            lay.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
+            info.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
             if hover_actions:
                 w.setVisible(False)
+
         self._hover_only = hover_trailing or []
         self._selected = False
-        for w in self._hover_only:
-            lay.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
-            policy = w.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)      # no jump when it appears
-            w.setSizePolicy(policy)
-            w.setVisible(False)
+        if self._hover_only:
+            # info and the hover widgets share one slot (as wide as the wider of the two)
+            slot = QWidget()
+            self._slot = QStackedLayout(slot)
+            hov = QWidget()
+            hl = QHBoxLayout(hov)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(SPACE["xs"])
+            hl.addStretch(1)
+            for w in self._hover_only:
+                hl.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
+                if hasattr(w, "closed"):          # a menu closed with the mouse already elsewhere
+                    w.closed.connect(lambda: self._show_hover(self.underMouse()))
+            self._slot.addWidget(self.info)
+            self._slot.addWidget(hov)
+            lay.addWidget(slot, 0, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            self._slot = None
+            lay.addWidget(self.info, 0, Qt.AlignmentFlag.AlignVCenter)
+
+    def _show_hover(self, on: bool) -> None:
+        if self._slot is not None:
+            self._slot.setCurrentIndex(1 if on else 0)
 
     def set_selected(self, on: bool) -> None:
         self._selected = on
         set_prop(self, "selected", on)
-        for w in self._hover_only:
-            w.setVisible(on or self.underMouse())
 
     def set_dim(self, on: bool) -> None:
         set_prop(self, "dim", on)
@@ -85,8 +108,7 @@ class ListRow(QFrame):
         if self._hover_actions:
             for w in self._actions:
                 w.setVisible(True)
-        for w in self._hover_only:
-            w.setVisible(True)
+        self._show_hover(True)
         super().enterEvent(e)
 
     def leaveEvent(self, e) -> None:
@@ -94,9 +116,8 @@ class ListRow(QFrame):
         if self._hover_actions:
             for w in self._actions:
                 w.setVisible(False)
-        for w in self._hover_only:
-            if not self._selected and getattr(w, "_popup", None) is None:   # keep while its menu is open
-                w.setVisible(False)
+        if not any(getattr(w, "_popup", None) is not None for w in self._hover_only):   # keep while its menu is open
+            self._show_hover(False)
         super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e) -> None:

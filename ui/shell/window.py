@@ -157,9 +157,11 @@ class MainWindow(QWidget):
         self.stack.setCurrentWidget(self.vault_page)
         clear_layout(self.titlebar.crumbs)
         self.titlebar.brand.setEnabled(False)
+        self.titlebar.rule.setVisible(False)              # no sidebar on the vault screen
 
     def unlocked(self) -> None:
         self.titlebar.brand.setEnabled(True)
+        self.titlebar.rule.setVisible(not self.sidebar.isHidden())   # body is not shown yet
         self.stack.setCurrentWidget(self.body)
         if self.vault_page:
             self.stack.removeWidget(self.vault_page)
@@ -378,8 +380,14 @@ class MainWindow(QWidget):
             self.titlebar.sync_max_icon()
         super().changeEvent(e)
 
+    def quit_now(self) -> None:
+        """Ctrl+C / SIGTERM in the terminal: end everything, no questions (a running backup is cancelled)."""
+        self._quitting = True
+        self.close()
+        QApplication.instance().quit()          # also leaves any open dialog's loop
+
     def closeEvent(self, e) -> None:
-        if self.jobs.any_running() and not confirm(
+        if not getattr(self, "_quitting", False) and self.jobs.any_running() and not confirm(
                 self, "Backup in progress", "Closing now cancels it. The unfinished backup is discarded.",
                 "Close anyway", danger=True):
             e.ignore()

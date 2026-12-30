@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget
 from central.config import UI
 from ui.components.button import IconButton
 from ui.components.icon_label import IconLabel
-from ui.components.layout import clear_layout, text
+from ui.components.layout import Divider, clear_layout, text
 from ui.components.logo import Logo
 from ui.theme.tokens import SPACE
 
@@ -43,11 +43,17 @@ class TitleBar(QWidget):
         b.addWidget(self.btn_back)
         b.addWidget(self.btn_fwd)
         b.addStretch(1)
-        lay.addWidget(self.brand)
+        # brand + rule: the rule continues the sidebar's divider up through the title bar
+        side = QHBoxLayout()
+        side.setSpacing(0)
+        side.addWidget(self.brand)
+        self.rule = Divider(vertical=True)
+        side.addWidget(self.rule)
+        lay.addLayout(side)
 
         self.crumbs = QHBoxLayout()
         self.crumbs.setSpacing(SPACE["sm"])
-        lay.addSpacing(SPACE["md"])
+        lay.addSpacing(SPACE["xs"])               # + the layout gap: the page's breadcrumb sits close to the line
         lay.addLayout(self.crumbs)
         lay.addStretch(1)
 
@@ -68,6 +74,7 @@ class TitleBar(QWidget):
 
     def set_brand_visible(self, sidebar_open: bool) -> None:
         """With the sidebar open the brand spans its width; closed, it hugs its content."""
+        self.rule.setVisible(sidebar_open)
         if sidebar_open:
             self.brand.setFixedWidth(UI["sidebar_width"] - SPACE["md"])
         else:

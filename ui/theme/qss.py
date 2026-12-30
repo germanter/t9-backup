@@ -77,6 +77,10 @@ QFrame[t9="row"] {{ background: transparent; border: none; border-radius: {r['md
 QFrame[t9="row"][hover="true"]    {{ background: {p['hover']}; }}
 QFrame[t9="row"][selected="true"] {{ background: {p['active']}; }}
 QFrame[t9="row"][dim="true"] QLabel {{ color: {p['text_3']}; }}
+/* a control on a row: one step deeper than the row itself, whatever state the row is in */
+QFrame[t9="row"] QPushButton[variant="ghost"]:hover,
+QFrame[t9="row"] QPushButton[variant="ghost"]:pressed,
+QFrame[t9="row"] QPushButton[variant="ghost"][open="true"] {{ background: {p['hover_deep']}; color: {p['text']}; }}
 
 /* ── buttons ─────────────────────────────────────────────────────────── */
 QPushButton[t9="button"] {{

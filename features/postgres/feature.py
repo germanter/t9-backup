@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from core.feature import Feature, Field, TestResult, ToolMissing, load_presets
-from core.tools import NO_WINDOW
+from core import procs
 from features.postgres import exports
 from features.postgres.tool import SPEC
 
@@ -129,7 +129,7 @@ class PostgresFeature(Feature):
         ctx.progress(None, "Dumping…")
         with tempfile.TemporaryFile() as err, ctx.payload("database.dump", {"format": "pg_dump -Fc"}) as out:
             proc = subprocess.Popen(cmd, env=_env(cfg, sec), stdout=subprocess.PIPE, stderr=err,
-                                    creationflags=NO_WINDOW)
+                                    **procs.child_kw())
             stop = threading.Event()
 
             def watchdog():

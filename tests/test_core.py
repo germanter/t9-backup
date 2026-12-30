@@ -242,3 +242,28 @@ def test_link_system_tool_is_not_copied(ctx):
 def test_count_plural():
     from shared import fmt
     assert (fmt.count(1, "backup"), fmt.count(0, "backup"), fmt.count(3, "item")) == ("1 backup", "0 backups", "3 items")
+
+
+def test_pin(ctx):
+    import json
+    a = ctx.items.create("s3", None, "A", {"bucket": "a"}, {})
+    b = ctx.items.create("s3", None, "B", {"bucket": "b"}, {})
+    c = ctx.items.create("s3", None, "C", {"bucket": "c"}, {})
+    before = ctx.items.get(a.id).updated
+    logs = len(ctx.items.logs(a.id))
+    ctx.items.set_pinned(c.id, True)
+    import time; time.sleep(1.1)
+    ctx.items.set_pinned(a.id, True)
+    got = ctx.items.get(a.id)
+    assert got.pinned and got.updated == before and len(ctx.items.logs(a.id)) == logs   # not an edit
+    names = [i.name for i in ctx.items.pinned_first(ctx.items.list())]
+    assert names == ["A", "C", "B"]                       # last pinned first, then the rest
+    got.name = "A2"
+    ctx.items.update(got)
+    assert ctx.items.get(a.id).pinned                     # editing keeps the pin
+    ctx.items.set_pinned(a.id, False)
+    assert ctx.items.get(a.id).pinned == ""
+    # an item.json written before pinning existed still loads, unpinned
+    f = ctx.items.item_dir(b.id) / "item.json"
+    doc = json.loads(f.read_text()); doc.pop("pinned"); f.write_text(json.dumps(doc))
+    assert ctx.items.get(b.id).pinned == ""

@@ -10,6 +10,7 @@ PALETTES = {
         "raised": "#111111",
         "hover": "#161616",
         "active": "#1e1e1e",
+        "hover_deep": "#2a2a2a",       # a hovered control on a hovered / selected row
         "border": "#1c1c1c",
         "border_strong": "#2b2b2b",
         "focus": "#5c5c5c",
@@ -36,6 +37,7 @@ PALETTES = {
         "raised": "#ffffff",
         "hover": "#f3f3f3",
         "active": "#eaeaea",
+        "hover_deep": "#dedede",
         "border": "#ebebeb",
         "border_strong": "#d9d9d9",
         "focus": "#9a9a9a",

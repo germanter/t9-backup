@@ -257,6 +257,7 @@ class _Popup(QFrame):
 
 class Dropdown(QWidget):
     changed = Signal(object)
+    closed = Signal()                 # its list closed (picked or dismissed)
 
     def __init__(self, items: Iterable = (), value: Any = None, on_change: Callable[[Any], None] | None = None,
                  placeholder: str = "Select…", icon: str | None = None, mode: str = "select",
@@ -401,6 +402,7 @@ class Dropdown(QWidget):
         self._popup = None
         self._closed_at = time.monotonic()
         set_prop(self.button, "open", False)
+        self.closed.emit()
 
     def sizeHint(self) -> QSize:
         m = self.button.layout().contentsMargins()

@@ -297,7 +297,7 @@ def test_sidebar_row_menu(app, win, monkeypatch):
     item = next(i for i in win.ctx.items.list() if i.feature == "s3")
     row = win.sidebar._rows[item.id]
     menu = row.findChildren(Dropdown)[0]
-    assert {i.value for i in menu._items if i.kind == "option"} == {"backup", "folder", "edit", "delete"}
+    assert {i.value for i in menu._items if i.kind == "option"} == {"backup", "folder", "edit", "pin", "delete"}
     menu.changed.emit("folder")
     assert opened and opened[0] == win.ctx.items.backups_dir(item.id)
     menu.changed.emit("edit")
@@ -497,3 +497,144 @@ def test_failure_dialog_waits_for_pages_to_update(app, win, monkeypatch):
     win._job_finished(item.id, False, RuntimeError("could not resolve host"))
     QTest.qWait(10)
     assert shown == []
+
+
+def test_sidebar_rule_runs_full_height(app, win):
+    """The sidebar divider continues through the title bar: one unbroken line, top to bottom."""
+    from PySide6.QtCore import QPoint
+    def column(): return win.titlebar.rule.mapTo(win, QPoint(0, 0)), win.sidebar_rule.mapTo(win, QPoint(0, 0))
+    top, body = column()
+    assert top.x() == body.x() and top.y() == 0
+    assert top.y() + win.titlebar.rule.height() == body.y()
+    assert body.y() + win.sidebar_rule.height() == win.height()
+    img = win.grab().toImage()
+    line = img.pixelColor(body.x(), win.height() // 2).rgb()
+    assert {img.pixelColor(body.x(), y).rgb() for y in (2, win.titlebar.height() // 2, win.height() - 2)} == {line}
+    win.toggle_sidebar()
+    app.processEvents()
+    assert not win.titlebar.rule.isVisible() and not win.sidebar_rule.isVisible()
+    win.toggle_sidebar()
+    app.processEvents()
+    assert win.titlebar.rule.isVisible() and win.sidebar_rule.isVisible()
+    assert column() == (top, body)
+    # after the password screen (Ask password on login) the line is back too
+    win.ctx.vault.lock()
+    win._show_vault()
+    app.processEvents()
+    assert not win.titlebar.rule.isVisible()
+    win.ctx.vault.unlock("correct horse battery")
+    win.unlocked()
+    app.processEvents()
+    assert win.titlebar.rule.isVisible() and column() == (top, body)
+
+
+# ── pinning ─────────────────────────────────────────────────────────────────
+def _order(win):
+    from ui.components.list_row import ListRow
+    rows = [win.sidebar.list.itemAt(n).widget() for n in range(win.sidebar.list.count())]
+    return [r.title.text() for r in rows if isinstance(r, ListRow)]
+
+
+def _menu(win, item_id):
+    from ui.components.dropdown import Dropdown
+    return win.sidebar._rows[item_id].findChildren(Dropdown)[0]
+
+
+def test_pin_from_row_menu_flat_list(app, win):
+    win.ctx.settings.set("sidebar_group_by_feature", False)
+    win.sidebar.refresh()
+    assert _order(win) == ["Media", "Prod DB"]
+    prod = next(i for i in win.ctx.items.list() if i.name == "Prod DB")
+    _menu(win, prod.id).changed.emit("pin")
+    assert _order(win) == ["Prod DB", "Media"]                   # pinned goes to the top
+    values = {i.value for i in _menu(win, prod.id)._items if i.kind == "option"}
+    assert "unpin" in values and "pin" not in values             # the menu now offers Unpin
+    from ui.components.icon import Icon
+    assert win.sidebar._rows[prod.id].findChildren(Icon)        # and the row shows a pin
+    _menu(win, prod.id).changed.emit("unpin")
+    assert _order(win) == ["Media", "Prod DB"]
+
+
+def test_pin_stays_inside_its_group(app, win):
+    win.ctx.items.create("postgres", "supabase", "Analytics", {"host": "h", "port": 5432, "database": "d",
+                         "user": "u", "sslmode": "require"}, {"password": "p"})
+    win.ctx.settings.set("sidebar_group_by_feature", True)
+    win.sidebar.refresh()
+    assert _order(win) == ["Analytics", "Prod DB", "Media"]       # postgres group, then s3 group
+    prod = next(i for i in win.ctx.items.list() if i.name == "Prod DB")
+    _menu(win, prod.id).changed.emit("pin")
+    assert _order(win) == ["Prod DB", "Analytics", "Media"]       # top of its group, groups unchanged
+    win.ctx.settings.set("sidebar_group_by_feature", False)
+    win.sidebar.refresh()
+    assert _order(win)[0] == "Prod DB"                             # same pin, flat list: top of all
+
+
+def test_editing_does_not_unpin(app, win):
+    win.ctx.settings.set("sidebar_group_by_feature", False)
+    item = next(i for i in win.ctx.items.list() if i.name == "Media")
+    _menu(win, item.id).changed.emit("pin")
+    win.edit_item(item.id)
+    win._page.name.setText("Media 2")
+    win._page._save()
+    assert win.ctx.items.get(item.id).pinned and _order(win)[0] == "Media 2"
+
+
+def test_sidebar_row_gives_its_width_to_the_title(app, win):
+    """The ⋮ menu takes the place of time/pin/status on hover: it never reserves width of its own."""
+    from PySide6.QtCore import QPoint
+    from ui.components.dropdown import Dropdown
+    item = win.ctx.items.list()[0]
+    win.ctx.items.log(item.id, "backup_ok")
+    win.ctx.items.set_pinned(item.id, True)
+    win.sidebar.refresh()
+    app.processEvents()
+    row = win.sidebar._rows[item.id]
+    menu = row.findChildren(Dropdown)[0]
+    before = row.title.width()
+    assert not menu.isVisible() and row.info.isVisible()
+    row._show_hover(True)
+    app.processEvents()
+    assert menu.isVisible() and not row.info.isVisible()
+    assert row.title.width() == before                      # no jump when the menu appears
+    row._show_hover(False)
+    # the title's space ends where time / pin / status begin, with one small gap
+    assert row.info.mapTo(row, QPoint(0, 0)).x() - (row.title.mapTo(row, QPoint(0, 0)).x() + before) <= 12
+    # rows and the search line end at the same right edge, close to the divider
+    right = lambda w: w.mapTo(win, QPoint(w.width(), 0)).x()
+    new_btn = next(b for b in win.sidebar.findChildren(type(win.sidebar.theme_btn)) if b.toolTip() == "New item")
+    assert right(new_btn) == right(row)
+    assert win.sidebar_rule.mapTo(win, QPoint(0, 0)).x() - right(row) <= 16
+
+
+@pytest.mark.parametrize("mode", ["dark", "light"])
+@pytest.mark.parametrize("row_state", ["hover", "selected"])
+def test_row_menu_button_shows_its_hover_on_any_row(app, win, mode, row_state):
+    """The ⋮ button's hover must stand out from the row, whether the row is open or not."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+    from ui.components.dropdown import Dropdown
+    from ui.components.layout import set_prop
+    from ui.theme.manager import theme
+    theme.set_mode(mode)
+    item = win.ctx.items.list()[0]
+    row = win.sidebar._rows[item.id]
+    set_prop(row, row_state, True)
+    row._show_hover(True)
+    btn = row.findChildren(Dropdown)[0].button
+    app.processEvents()
+
+    def px(at):                                            # read from the row, so the button's own
+        return row.grab().toImage().pixelColor(at).rgb()  # transparency shows what is under it
+    row_bg = px(QPoint(3, row.height() // 2))
+    edge = btn.mapTo(row, QPoint(3, btn.height() // 2))    # inside the button, off the icon
+    assert px(edge) == row_bg                              # at rest it is part of the row
+    for state in ("under_mouse", "open"):
+        if state == "under_mouse":
+            QTest.mouseMove(btn, btn.rect().center())     # a real move: Qt's own hover tracking
+        else:
+            QTest.mouseMove(win, QPoint(win.width() - 5, win.height() - 5))
+            set_prop(row, row_state, True)                 # as while its menu is open
+            row._show_hover(True)
+            set_prop(btn, "open", True)
+        app.processEvents()
+        assert px(edge) != row_bg, f"{state} on a {row_state} row in {mode}"

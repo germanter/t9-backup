@@ -10,10 +10,11 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from central.config import UI, version_str
-from core.items import Item
+from core.items import Item, ItemStore
 from shared import fmt
 from ui.components.badge import Badge, StatusDot
 from ui.components.button import IconButton
+from ui.components.icon import Icon
 from ui.components.icon_label import IconLabel
 from ui.actions import open_path
 from ui.components.dropdown import Dropdown, DropdownItem
@@ -21,7 +22,7 @@ from ui.components.input import TextInput
 from ui.components.layout import clear_layout, hbox, scroll_area, set_prop, text
 from ui.components.list_row import ListRow
 from ui.theme.manager import theme
-from ui.theme.tokens import SPACE
+from ui.theme.tokens import SCROLLBAR, SPACE
 
 LAST_EVENT_TONE = {"backup_ok": "ok", "backup_failed": "err", "backup_cancelled": "warn"}
 
@@ -39,13 +40,14 @@ class Sidebar(QWidget):
         self._selected: str | None = None
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(SPACE["md"], SPACE["xs"], SPACE["md"], SPACE["md"])
+        # right: the list's scrollbar gutter is the margin there, so nothing more is added
+        lay.setContentsMargins(SPACE["md"], SPACE["xs"], SPACE["xs"], SPACE["md"])
         lay.setSpacing(SPACE["sm"])
 
         self.search = TextInput(placeholder="Search", icon="search", bare=True, on_change=lambda _: self.refresh())
         lay.addLayout(hbox(self.search,
                            IconButton("square-pen", "New item", win.go_home, size="sm"),
-                           spacing="xs"))
+                           spacing="xs", margins=(0, 0, SCROLLBAR, 0)))       # right edge = the rows' right edge
 
         self.scroll = scroll_area()
         inner = QWidget()
@@ -66,7 +68,7 @@ class Sidebar(QWidget):
             self.theme_btn,
             "stretch",
             text(f"v{version_str()}", "faint"),
-            spacing="xs", margins=(SPACE["xs"], 0, SPACE["xs"], 0),
+            spacing="xs", margins=(SPACE["xs"], 0, SPACE["xs"] + SCROLLBAR, 0),
         ))
         self.theme_btn.setVisible(theme.can_switch)          # now parented: safe to show/hide
         theme.bind(self._sync_theme_icon)
@@ -79,6 +81,7 @@ class Sidebar(QWidget):
         self._dots.clear()
         q = self.search.text().strip().lower()
         items = [i for i in self.ctx.items.list() if not q or q in i.name.lower()]
+        first = ItemStore.pinned_first          # pinned on top: of the whole list, or of their group
         drafts = [d for d in self.ctx.drafts.list() if self.ctx.registry.get(d["feature"])
                   and (not q or q in (d.get("name") or "draft").lower())]
         group = self.ctx.settings.get("sidebar_group_by_feature")
@@ -93,20 +96,26 @@ class Sidebar(QWidget):
                 by.setdefault(it.feature, []).append(it)
             draft_of = {d["feature"]: d for d in drafts}
             for fid in sorted(set(by) | set(draft_of), key=lambda k: order.get(k, 999)):
+                group_items = first(by.get(fid, []))
                 feat = self.ctx.registry.get(fid)
                 head = hbox(IconLabel((feat.name if feat else fid).upper(), feat.icon if feat else "circle-off",
                                       13, "text_3", role="caption"), "stretch",
                             text(str(len(by.get(fid, []))), "faint"),
                             spacing="sm", margins=(SPACE["sm"] + 2, SPACE["md"], SPACE["sm"] + 2, SPACE["xs"]))
                 self.list.addLayout(head)
+                for it in (i for i in group_items if i.pinned):
+                    self._add_row(it)
                 if fid in draft_of:
                     self._add_draft_row(draft_of[fid])
-                for it in by.get(fid, []):
+                for it in (i for i in group_items if not i.pinned):
                     self._add_row(it)
         else:
+            items = first(items)
+            for it in (i for i in items if i.pinned):
+                self._add_row(it)
             for d in drafts:
                 self._add_draft_row(d)
-            for it in items:
+            for it in (i for i in items if not i.pinned):
                 self._add_row(it)
         self.list.addStretch(1)
         if self._selected in self._rows:
@@ -118,6 +127,8 @@ class Sidebar(QWidget):
         dot = StatusDot("busy" if self.win.jobs.running(it.id) else (LAST_EVENT_TONE[last["event"]] if last else "none"))
         meta = fmt.ago(last["ts"]) if last else ""
         trailing = [dot]
+        if it.pinned:
+            trailing.insert(0, Icon("pin", 13, "text_3"))
         if feat is None:
             trailing.insert(0, Badge("off"))
         running = self.win.jobs.running(it.id)
@@ -125,6 +136,7 @@ class Sidebar(QWidget):
             DropdownItem("backup", "Back up now", "play", disabled=feat is None or running),
             DropdownItem("folder", "Open backup folder", "folder-open"),
             DropdownItem("edit", "Edit", "pencil", disabled=feat is None),
+            DropdownItem("unpin", "Unpin", "pin-off") if it.pinned else DropdownItem("pin", "Pin", "pin"),
             DropdownItem(kind="separator"),
             DropdownItem("delete", "Delete item", "trash-2", tone="err"),
         ], mode="menu", icon="ellipsis-vertical", variant="ghost", size="sm", chevron=False, align="right",
@@ -168,6 +180,9 @@ class Sidebar(QWidget):
             open_path(self.ctx.items.backups_dir(item_id))
         elif action == "edit":
             self.win.edit_item(item_id)
+        elif action in ("pin", "unpin"):
+            self.ctx.items.set_pinned(item_id, action == "pin")
+            self.refresh()
         elif action == "delete":
             self.win.delete_item(item_id)
 

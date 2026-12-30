@@ -26,17 +26,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from core import fs, migrations
+from core import fs, migrations, procs
 
 log = logging.getLogger("t9.tools")
 
 Progress = Callable[[float | None, str], None]
 
-NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0     # CREATE_NO_WINDOW
-
-
 def run_quiet(args: list[str], **kw) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, text=True, creationflags=NO_WINDOW, **kw)
+    return subprocess.run(args, capture_output=True, text=True, **procs.child_kw(), **kw)
 
 
 def sha256_file(p: Path) -> str:
