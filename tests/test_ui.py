@@ -610,8 +610,8 @@ def test_sidebar_row_gives_its_width_to_the_title(app, win):
 @pytest.mark.parametrize("row_state", ["hover", "selected"])
 def test_row_menu_button_shows_its_hover_on_any_row(app, win, mode, row_state):
     """The ⋮ button's hover must stand out from the row, whether the row is open or not."""
-    from PySide6.QtCore import QPoint
-    from PySide6.QtTest import QTest
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QCursor
     from ui.components.dropdown import Dropdown
     from ui.components.layout import set_prop
     from ui.theme.manager import theme
@@ -630,14 +630,18 @@ def test_row_menu_button_shows_its_hover_on_any_row(app, win, mode, row_state):
     assert px(edge) == row_bg                              # at rest it is part of the row
     for state in ("under_mouse", "open"):
         if state == "under_mouse":
-            QTest.mouseMove(btn, btn.rect().center())     # a real move: Qt's own hover tracking
+            # hover as Qt decides it (cursor over the button + under-mouse flag), without sending
+            # mouse events: synthetic moves leave Qt pointing at widgets of windows torn down later
+            QCursor.setPos(btn.mapToGlobal(btn.rect().center()))
+            btn.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+            btn.update()
         else:
-            QTest.mouseMove(win, QPoint(win.width() - 5, win.height() - 5))
-            set_prop(row, row_state, True)                 # as while its menu is open
-            row._show_hover(True)
+            btn.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
             set_prop(btn, "open", True)
         app.processEvents()
         assert px(edge) != row_bg, f"{state} on a {row_state} row in {mode}"
+    set_prop(btn, "open", False)
+    QCursor.setPos(0, 0)
 
 
 def test_quit_now_skips_the_backup_question_and_closes(app, win, monkeypatch):
